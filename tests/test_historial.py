@@ -48,3 +48,29 @@ class TestHistorial(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestAjuste(unittest.TestCase):
+    def test_sin_datos_no_cambia(self):
+        bins = [[0, 0.0, 0] for _ in range(10)]
+        self.assertAlmostEqual(H.ajustar(0.62, bins), 0.62, places=6)  # sin datos no cambia nada
+
+    def test_aprende_gradualmente(self):
+        bins = [[0, 0.0, 0] for _ in range(10)]
+        bins[6] = [100, 62.0, 40]            # dijo ~62% y subió 40%
+        poco = H.ajustar(0.62, bins)
+        bins[6] = [3000, 1860.0, 1200]       # mismo patrón con mucha más evidencia
+        mucho = H.ajustar(0.62, bins)
+        self.assertLess(mucho, poco)
+        self.assertLess(poco, 0.62)
+        self.assertGreater(mucho, 0.40)
+
+    def test_se_mide_aparte(self):
+        with tempfile.TemporaryDirectory() as d:
+            pub, est, pend = H.actualizar(d, [fila("A", "2026-01-01", 100)])
+            self.assertEqual(len(pend[0]), 6)
+            guardar(d, pub, est, pend)
+            pub, est, pend = H.actualizar(d, [fila("A", "2026-01-02", 105)])
+            r = pub["res"]["1"]
+            self.assertEqual(r["n_aj"], 1)
+            self.assertIn("brier_aj", r)

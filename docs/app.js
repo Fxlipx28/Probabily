@@ -758,6 +758,12 @@ async function vHist() {
     return `<div class="card glow"><h2>${HZ[k]}</h2>${r.n ? `<div class="kpis" style="grid-template-columns:1fr 1fr;margin:6px 0"><div class="kpi"><small>Acierto de dirección</small><b>${pc0(r.acierto / r.n)}</b></div>
       <div class="kpi"><small>Puntaje de habilidad</small><b class="${s > 0.01 ? 'pos' : s < -0.01 ? 'neg' : ''}">${s == null ? '—' : nf(s, 3)}</b></div></div>
       <p class="muted" style="margin:6px 0 0;font-size:13px">${r.n.toLocaleString('es-CL')} predicciones resueltas · subieron ${pc0(r.y / r.n)} de las veces · ${(H.pendientes[k] || 0).toLocaleString('es-CL')} esperando resultado.</p>` : `<p class="muted">Sin resultados todavía. ${(H.pendientes[k] || 0).toLocaleString('es-CL')} predicciones esperando su plazo.</p>`}</div>`; }).join('')}</div>`;
+  const aj = hs.map(k => H.res[k]).filter(r => r.n_aj >= 30);
+  if (aj.length) h += `<div class="card"><h2>Aprendizaje del modelo <span class="sub">en prueba</span></h2>
+    <p class="tip">${TIP}El modelo corrige sus probabilidades con lo que ya pasó, pero solo se usará si mejora de verdad. Error cuadrático (Brier): menor es mejor.</p>
+    <div class="grid3">${hs.map(k => { const r = H.res[k]; if (!(r.n_aj >= 30)) return `<div class="kpi"><small>${HZ[k]}</small><b>—</b></div>`;
+      const a = r.brier_aj / r.n_aj, o = r.brier_cmp / r.n_aj, mejor = a < o - 0.001;
+      return `<div class="kpi"><small>${HZ[k]} · ${r.n_aj.toLocaleString('es-CL')} casos</small><b class="${mejor ? 'pos' : ''}">${nf(a, 4)} <span class="muted" style="font-size:13px">vs ${nf(o, 4)}</span></b><span class="c ${mejor ? 'pos' : 'muted'}">${mejor ? 'Ajustado mejora' : 'Aún no mejora'}</span></div>`; }).join('')}</div></div>`;
   const cl = {};
   hs.forEach(k => Object.entries(H.res[k].clases).forEach(([c, v]) => { cl[c] = cl[c] || [0, 0]; cl[c][0] += v[0]; cl[c][1] += v[1]; }));
   const filasC = Object.entries(cl).filter(([, v]) => v[0] >= 20).sort((x, y) => y[1] / y[0] - x[1] / x[0]);

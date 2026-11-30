@@ -16,6 +16,22 @@ MAX_ULTIMOS = 80     # últimos resultados mostrados
 EXPIRA_EXTRA = 20    # días extra de espera antes de descartar una predicción sin dato
 
 
+K_AJUSTE = 300       # cuánta evidencia hace falta para que el ajuste pese tanto como el modelo
+P_MIN, P_MAX = 0.03, 0.97
+
+
+def ajustar(p, bins):
+    """Probabilidad "aprendida": mueve p hacia lo que realmente pasó cuando el modelo dijo algo parecido.
+
+    Usa los 10 tramos de calibración (n, suma de p, suma de resultados). Con pocos casos casi no se mueve
+    (K_AJUSTE actúa como freno); a medida que hay más resultados, pesa más lo observado.
+    """
+    n, sp, sy = bins[min(int(p * 10), 9)]
+    media = sp / n if n else p
+    pa = (sy + K_AJUSTE * media) / (n + K_AJUSTE)
+    return min(P_MAX, max(P_MIN, pa))
+
+
 def _leer(p):
     try:
         return json.loads(Path(p).read_text(encoding="utf-8"))
@@ -28,9 +44,13 @@ def _estado_nuevo():
             "serie": {str(h): {} for h in HORIZONTES}, "ultimos": [], "desde": None}
 
 
-def _registrar(st, fila, h, fecha_pred, p, p0):
+def _registrar(st, fila, h, fecha_pred, p, p0, pa=None):
     y = 1 if fila["precio"] > p0 else 0
     r = st["res"][str(h)]
+    if pa is not None:  # versión ajustada, en prueba: se mide aparte con el mismo resultado
+        r["n_aj"] = r.get("n_aj", 0) + 1
+        r["brier_aj"] = r.get("brier_aj", 0.0) + (pa - y) ** 2
+        r["brier_cmp"] = r.get("brier_cmp", 0.0) + (p - y) ** 2
     r["n"] += 1
     r["y"] += y
     err = (p - y) ** 2
@@ -61,16 +81,18 @@ def actualizar(prev_dir, filas):
     por_id = {f["id"]: f for f in filas if f.get("rankeable")}
 
     nuevas = []
-    for id_, fp, h, p, p0 in pend:
+    for e in pend:
+        id_, fp, h, p, p0 = e[:5]
+        pa = e[5] if len(e) > 5 else None
         fila = por_id.get(id_)
         if not fila:
-            nuevas.append([id_, fp, h, p, p0])
+            nuevas.append(e)
             continue
         dias = (date.fromisoformat(fila["fecha"]) - date.fromisoformat(fp)).days
         if dias >= h:
-            _registrar(st, fila, h, fp, p, p0)
+            _registrar(st, fila, h, fp, p, p0, pa)
         elif dias <= h + EXPIRA_EXTRA:
-            nuevas.append([id_, fp, h, p, p0])
+            nuevas.append(e)
     pend = nuevas
 
     claves = {(e[0], e[1], e[2]) for e in pend}
@@ -80,7 +102,7 @@ def actualizar(prev_dir, filas):
                 continue
             m = f["mc"].get(str(h))
             if m and f.get("precio"):
-                pend.append([f["id"], f["fecha"], h, round(m["p_sube"], 3), f["precio"]])
+                pend.append([f["id"], f["fecha"], h, round(m["p_sube"], 3), f["precio"], round(ajustar(m["p_sube"], st["res"][str(h)]["bins"]), 3)])
     hoy = max((f["fecha"] for f in por_id.values()), default=None)
     st["desde"] = st["desde"] or hoy
     for h in HORIZONTES:
